@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Calculadora de Remesas</title>
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap');
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=League+Spartan:wght@700&display=swap');
 
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -550,6 +550,17 @@
 <div id="copyArea" style="display:none;">
   <hr class="divider">
   <button class="copy-btn" onclick="copiarTasas()">📋 Copiar tasas para WhatsApp</button>
+  <button class="copy-btn" onclick="abrirImagenDia()">📸 Imagen del día</button>
+</div>
+
+<!-- IMAGEN DEL DÍA (World Transfer) -->
+<div id="imgModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:200;overflow:auto;padding:16px;">
+  <div style="max-width:420px;margin:0 auto;text-align:center;">
+    <img id="imgDia" alt="Tasa del día" style="width:100%;border-radius:12px;display:block;">
+    <p id="imgAyuda" style="color:#fff;font-size:12px;margin:10px 0;">Si el botón de compartir no aparece, mantén presionada la imagen → Guardar en Fotos.</p>
+    <button class="copy-btn" id="btnCompartirImg" onclick="compartirImagenDia()">📤 Compartir / Guardar</button>
+    <button class="copy-btn" onclick="document.getElementById('imgModal').style.display='none'">✕ Cerrar</button>
+  </div>
 </div>
 
 <!-- REGISTRO DE REMESAS POR CLIENTE -->
@@ -735,6 +746,7 @@
     });
 
     document.getElementById('copyArea').style.display = 'block';
+    generarImagenDia();
     grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
     // Guardar tasas de hoy y habilitar el registro de remesas
@@ -783,6 +795,76 @@
       document.body.removeChild(ta);
       showToast();
     });
+  }
+
+  // ---------- Imagen del día (plantilla World Transfer) ----------
+  // Mismo redondeo hacia abajo que el atajo "Tasas Bybit" del iPhone
+  function bajar(n, dec) { const f = Math.pow(10, dec); return Math.floor(n * f) / f; }
+  let imagenDiaBlob = null;
+  let plantillaImg = null;
+
+  function cargarPlantilla() {
+    if (plantillaImg) return Promise.resolve(plantillaImg);
+    return new Promise((ok, mal) => {
+      const img = new Image();
+      img.onload = () => { plantillaImg = img; ok(img); };
+      img.onerror = mal;
+      img.src = 'plantilla-tasa.jpg?v=1';
+    });
+  }
+
+  async function generarImagenDia() {
+    imagenDiaBlob = null;
+    if (!lastResults) return null;
+    const r = lastResults;
+    const textos = [
+      bajar(r.penToBs, 2).toFixed(2) + ' Bs x Sol',
+      bajar(r.bsToPen, 4).toFixed(4) + ' Sol x Bs',
+      bajar(r.bsToCop, 2).toFixed(2) + ' Cop x Bs',
+      bajar(r.copV / r.penC * 0.90, 0).toFixed(0) + ' Cop x Sol'
+    ];
+    if (textos.some(t => t.includes('NaN') || t.includes('Infinity'))) return null;
+    const img = await cargarPlantilla();
+    try { await document.fonts.load('700 53px "League Spartan"'); } catch (e) {}
+    const c = document.createElement('canvas');
+    c.width = 1080; c.height = 1920;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0, 1080, 1920);
+    ctx.fillStyle = '#000';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    // centro de cada óvalo blanco
+    const centros = [[721, 783], [718, 1043], [718, 1303], [718, 1564]];
+    textos.forEach((t, i) => {
+      let size = 58;
+      do { ctx.font = `700 ${size}px "League Spartan", "Inter", sans-serif`; size -= 2; }
+      while (ctx.measureText(t).width > 420 && size > 30);
+      ctx.fillText(t, centros[i][0], centros[i][1] + 3);
+    });
+    imagenDiaBlob = await new Promise(ok => c.toBlob(ok, 'image/png'));
+    document.getElementById('imgDia').src = URL.createObjectURL(imagenDiaBlob);
+    return imagenDiaBlob;
+  }
+
+  async function abrirImagenDia() {
+    if (!lastResults) { showToast('⚠️ Primero calcula las tasas'); return; }
+    if (!imagenDiaBlob) await generarImagenDia();
+    if (!imagenDiaBlob) { showToast('⚠️ Faltan precios para la imagen'); return; }
+    document.getElementById('imgModal').style.display = 'block';
+  }
+
+  async function compartirImagenDia() {
+    if (!imagenDiaBlob) return;
+    const fecha = new Date().toISOString().slice(0, 10);
+    const archivo = new File([imagenDiaBlob], `tasa-del-dia-${fecha}.png`, { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [archivo] })) {
+      try { await navigator.share({ files: [archivo] }); } catch (e) {}
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(archivo);
+      a.download = archivo.name;
+      a.click();
+    }
   }
 
   function showToast(msg) {
