@@ -639,6 +639,11 @@
     const copV  = parseFloat(document.getElementById('copVenta').value);
     const copC  = parseFloat(document.getElementById('copCompra').value);
 
+    if ([bsV, bsC, penV, penC, copV, copC].some(v => !isFinite(v) || v <= 0)) {
+      showToast('⚠️ Faltan precios: llena los 6 campos antes de calcular');
+      return;
+    }
+
     // Rutas y fórmulas
     // 1. PEN → Bs (de Perú a Venezuela): bsVenta / penCompra - 3%
     const penToBs_base = bsV / penC;
@@ -1071,7 +1076,7 @@
 
   function prellenarTasas() {
     const historial = cargarJSON(LS_TASAS).slice().sort((a,b) => b.fecha.localeCompare(a.fecha));
-    const yaCalculoHoy = historial.length > 0 && historial[0].fecha === hoyStr();
+    const yaCalculoHoy = historial.length > 0 && historial[0].fecha === hoyStr() && historial[0].bsV > 0;
 
     // Si aún no calculaste hoy, sugiere la tasa de Bybit (editable) en vez de dejar todo en blanco
     if (!yaCalculoHoy && referenciaBybit && referenciaBybit.bsV) {
@@ -1366,7 +1371,7 @@
     renderOperaciones();
     renderCierreDia();
     const historial = cargarJSON(LS_TASAS);
-    const yaCalculoHoy = historial.some(r => r.fecha === hoyStr());
+    const yaCalculoHoy = historial.some(r => r.fecha === hoyStr() && r.bsV > 0);
     if (yaCalculoHoy) {
       calcular();
     } else {
